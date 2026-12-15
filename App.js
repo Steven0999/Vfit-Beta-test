@@ -3898,6 +3898,7 @@
         if (tabId === 'dashboard') renderDashboard();
         if (tabId === 'training') {
             renderCoachPlanInTraining();
+            renderProgrammePanel();
             renderDailyReadinessCards();
         }
         if (tabId === 'metrics') {
@@ -5741,6 +5742,137 @@
         }
     }
 
+    // Approved catalogue only. No programme is offered until content is reviewed.
+    function activeProgrammeDefinition(enrollment) {
+        return (window.VFitProgrammeCatalogue || []).find(p => enrollment &&
+            p.programmeId === enrollment.programmeId && p.variantId === enrollment.variantId &&
+            p.version === enrollment.version);
+    }
+    function ownProgrammeEnrollment() {
+        return currentUser && state.programmeEnrollment &&
+            state.programmeEnrollment.ownerUid === currentUser.uid ? state.programmeEnrollment : null;
+    }
+    function renderProgrammePanel() {
+        const panel = document.getElementById('vfit-programme-panel');
+        if (!panel) return;
+        panel.replaceChildren();
+        const engine = window.VFitProgramme;
+        const adapter = window.VFitProgrammeAdapter;
+        const catalogue = (window.VFitProgrammeCatalogue || []).filter(p => {
+            try { return engine.validateProgramme(p); } catch (_) { return false; }
+        });
+        const e = ownProgrammeEnrollment();
+        panel.hidden = !currentUser || !engine || !adapter || (!catalogue.length && !e);
+        if (panel.hidden) return;
+        const add = (tag, text) => {
+            const el = document.createElement(tag);
+            el.textContent = text;
+            el.className = 'block mb-2 text-sm';
+            panel.appendChild(el);
+            return el;
+        };
+        const button = (label, action) => {
+            const el = add('button', label);
+            el.type = 'button';
+            el.className = 'block w-full mb-2 p-3 rounded-xl bg-indigo-600 text-white font-bold';
+            el.addEventListener('click', action);
+            return el;
+        };
+        add('h2', 'Your training programme').className = 'font-black text-lg mb-2';
+        add('p', 'Programme progress is stored on this device; cross-device sync is not yet supported.');
+        if (!e) {
+            catalogue.forEach(p => button(p.name || p.variantId, () => {
+                const previous = state.programmeEnrollment;
+                state.programmeEnrollment = {...engine.createEnrollment(p), ownerUid: currentUser.uid};
+                if (!saveState()) {
+                    if (previous === undefined) delete state.programmeEnrollment;
+                    else state.programmeEnrollment = previous;
+                }
+                renderProgrammePanel();
+            }));
+            return;
+        }
+        const p = activeProgrammeDefinition(e);
+        if (!p) { add('p', 'Your saved programme version is unavailable. Progress has been retained.'); return; }
+        try {
+            const next = engine.nextSession(p,e);
+            add('p', next.session.name + ' · Cycle ' + next.cycle);
+            const label = add('label', 'Schedule your next session');
+            label.htmlFor = 'vfit-programme-date';
+            const date = add('input', '');
+            date.type = 'date';
+            date.id = 'vfit-programme-date';
+            date.value = e.scheduledDate || '';
+            date.className = 'block w-full mb-2 p-3 rounded-xl border';
+            const shift = add('p', '');
+            function showShift() {
+                const day = date.value ? getShiftForDate(date.value) : null;
+                shift.textContent = day ? 'Shift: ' + shiftTypeMeta(day.type).label +
+                    (day.start && day.end ? ' · ' + day.start + '–' + day.end : '') : 'No date selected';
+            }
+            date.addEventListener('change', showShift);
+            showShift();
+            button('Save session date', () => {
+                try {
+                    state.programmeEnrollment = engine.reschedule(p,e,date.value || null);
+                    if (!saveState()) state.programmeEnrollment = e;
+                    renderProgrammePanel();
+                } catch (_) { showToast('Choose a valid date'); }
+            });
+            button('Start full session', () => startProgrammeSession(p,e,false));
+            button('Start reduced-volume session', () => startProgrammeSession(p,e,true));
+        } catch (_) { add('p', 'Programme progress could not be read. No data was reset.'); }
+    }
+
+    function startProgrammeSession(p,e,reduced) {
+        if (!currentUser || ownProgrammeEnrollment() !== e || workoutInProgress() || state.activeWorkout || assigningToClient || pendingWorkout) {
+            showToast('Finish or discard your active workout first'); return;
+        }
+        let plan;
+        try {
+            const available = new Set(Object.values(getEnvDB('gym')).flatMap(g => [...(g.compound || []), ...(g.isolation || [])]));
+            plan = window.VFitProgrammeAdapter.prepareSession(window.VFitProgramme,p,e,available,reduced);
+        } catch (_) { showToast('This session has an unavailable exercise or invalid prescription'); return; }
+        switchTab('training');
+        selectWorkoutDate(e.scheduledDate || localDateKey());
+        window._activeAssignedWorkout = null;
+        currentWorkoutContext = {env:'gym', focus:'Full Body', muscles:null, programme:{
+            programmeId:e.programmeId, variantId:e.variantId, version:e.version,
+            sessionId:plan.sessionId, cursor:plan.cursor, reduced:plan.reduced, ownerUid:currentUser.uid
+        }};
+        document.getElementById('workout-setup').classList.add('hidden');
+        document.getElementById('coach-plan-card')?.classList.add('hidden');
+        document.getElementById('workout-active').classList.remove('hidden');
+        document.getElementById('active-workout-title').textContent = plan.title + (reduced ? ' · Reduced volume' : '');
+        const list = document.getElementById('exercise-list');
+        list.replaceChildren();
+        workoutStartTime = Date.now();
+        workoutAccumulatedSeconds = 0;
+        clearInterval(workoutTimer);
+        workoutTimer = setInterval(updateWorkoutTimer,1000);
+        try { history.pushState({workout:true},''); } catch (_) {}
+        plan.exercises.forEach(ex => {
+            addExercise(ex.name,{initialSet:false});
+            const card = list.lastElementChild;
+            const container = card.querySelector('[id^="sets-"]');
+            const id = container.id.slice(5);
+            const note = document.createElement('p');
+            note.className = 'text-sm font-bold text-indigo-700 mb-2';
+            note.textContent = ex.sets + ' sets · ' + ex.repMin + '–' + ex.repMax + ' reps · RIR ' + ex.targetRIR + ' · Rest ' + ex.restSeconds + 's';
+            card.prepend(note);
+            for(let i=0;i<ex.sets;i++) {
+                addSetToExercise(id,getPersonalRecord(ex.name),ex.name);
+                const row = container.querySelector('.set-row:last-child');
+                if(row) {
+                    row.querySelector('.set-reps').placeholder = ex.repMin + '–' + ex.repMax;
+                    row.querySelector('.set-rir').placeholder = 'RIR ' + ex.targetRIR;
+                }
+            }
+        });
+        enterWizardMode();
+        persistActiveWorkout();
+    }
+
     function startWorkout(mode) {
         const focus = document.getElementById('workout-focus').value;
         const isSpecific = focus === 'Specific Muscle';
@@ -6841,6 +6973,7 @@
             category: category
         };
 
+        if (currentWorkoutContext?.programme) pendingWorkout.programme = {...currentWorkoutContext.programme};
         openRatingModal(exercises);
     }
 
@@ -6931,10 +7064,29 @@
         // On failure, retain the pending workout and allow a retry.
         const previousHistory = state.workoutHistory;
         const previousActive = state.activeWorkout;
+        const previousEnrollment = state.programmeEnrollment;
+        if (pendingWorkout.programme) {
+            const meta = pendingWorkout.programme;
+            const e = ownProgrammeEnrollment();
+            const p = activeProgrammeDefinition(e);
+            try {
+                if (!p || !e || meta.ownerUid !== currentUser?.uid ||
+                    meta.programmeId !== e.programmeId || meta.variantId !== e.variantId || meta.version !== e.version)
+                    throw new Error('Programme mismatch');
+                state.programmeEnrollment = window.VFitProgramme.completeSession(p,e,{
+                    id:String(pendingWorkout.id),sessionId:meta.sessionId,cursor:meta.cursor
+                });
+            } catch (_) {
+                showToast('Programme progress could not be saved. Your workout is retained.',6000);
+                return;
+            }
+        }
         state.workoutHistory = [pendingWorkout, ...(previousHistory || [])];
         delete state.activeWorkout;
         if (!saveState()) {
             state.workoutHistory = previousHistory;
+            if (previousEnrollment === undefined) delete state.programmeEnrollment;
+            else state.programmeEnrollment = previousEnrollment;
             if (previousActive !== undefined) state.activeWorkout = previousActive;
             showToast('Workout not saved. Free up storage and try again. Keep this screen open.', 6000);
             return;
@@ -6974,6 +7126,7 @@
         currentWorkoutContext = null;
         showAllExercisesInPicker = false;
         renderDashboard();
+        renderProgrammePanel();
         showToast(`Workout saved! 🏋️ (${exCount} exercises)`);
     }
 
