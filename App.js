@@ -263,10 +263,10 @@
     async function logoutUser() {
         if (confirm('Are you sure you want to sign out?')) {
             try {
+                if (workoutInProgress()) persistActiveWorkout();
+                if (!saveState()) return;
                 await auth.signOut();
-                showToast('Signed out successfully');
-                state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-                saveState();
+                location.reload();
             } catch (error) {
                 console.error('Logout error:', error);
                 showToast('Logout failed');
@@ -276,8 +276,11 @@
 
     // Load user data from Firestore and merge with local
     async function loadFirebaseUserData() {
+        const uid = currentUser?.uid;
+        if (!uid) return;
         try {
-            const doc = await db.collection('users').doc(currentUser.uid).get();
+            const doc = await db.collection('users').doc(uid).get();
+            if (currentUser?.uid !== uid || auth.currentUser?.uid !== uid) return;
             if (doc.exists) {
                 firebaseUserData = doc.data();
                 if (firebaseUserData.calorieGoal) {
@@ -320,6 +323,7 @@
             // not fixed at signup. If the email is approved → coach, else member.
             // Keep the stored role in sync so the rest of the app reads it correctly.
             const approved = await isApprovedCoach(currentUser.email);
+            if (currentUser?.uid !== uid || auth.currentUser?.uid !== uid) return;
             currentUserRole = approved ? 'coach' : 'member';
             if (firebaseUserData.role !== currentUserRole) {
                 try {
@@ -853,24 +857,24 @@
 
     // Track which notification ids the user has already seen (persisted locally)
     function seenNotifIds() {
-        try { return JSON.parse(localStorage.getItem('vfit_seen_notifs') || '[]'); }
+        try { return JSON.parse(localStorage.getItem(window.VFitAccountStorage.key(currentUser?.uid,'seen-notifs')) || '[]'); }
         catch (e) { return []; }
     }
     function markNotifsSeen(ids) {
         const set = new Set(seenNotifIds());
         ids.forEach(id => set.add(id));
-        localStorage.setItem('vfit_seen_notifs', JSON.stringify(Array.from(set).slice(-500)));
+        localStorage.setItem(window.VFitAccountStorage.key(currentUser?.uid,'seen-notifs'), JSON.stringify(Array.from(set).slice(-500)));
     }
 
     // Track which notifications the user has DISMISSED (read and cleared off the list)
     function dismissedNotifIds() {
-        try { return JSON.parse(localStorage.getItem('vfit_dismissed_notifs') || '[]'); }
+        try { return JSON.parse(localStorage.getItem(window.VFitAccountStorage.key(currentUser?.uid,'dismissed-notifs')) || '[]'); }
         catch (e) { return []; }
     }
     function dismissNotif(id) {
         const set = new Set(dismissedNotifIds());
         set.add(id);
-        localStorage.setItem('vfit_dismissed_notifs', JSON.stringify(Array.from(set).slice(-1000)));
+        localStorage.setItem(window.VFitAccountStorage.key(currentUser?.uid,'dismissed-notifs'), JSON.stringify(Array.from(set).slice(-1000)));
         markNotifsSeen([id]);
         openNotifications();     // re-render the list without the dismissed item
         refreshNotifBadge();
@@ -879,7 +883,7 @@
         const notifs = window._cachedNotifs || [];
         const set = new Set(dismissedNotifIds());
         notifs.forEach(n => set.add(n.id));
-        localStorage.setItem('vfit_dismissed_notifs', JSON.stringify(Array.from(set).slice(-1000)));
+        localStorage.setItem(window.VFitAccountStorage.key(currentUser?.uid,'dismissed-notifs'), JSON.stringify(Array.from(set).slice(-1000)));
         markNotifsSeen(notifs.map(n => n.id));
         openNotifications();
         refreshNotifBadge();
@@ -3245,15 +3249,20 @@
     auth.onAuthStateChanged(async (user) => {
         if (user) {
             currentUser = user;
+            state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+            firebaseUserData = {};
+            currentUserRole = 'member';
             document.getElementById('auth-screen').style.display = 'none';
-            document.getElementById('app-screen').style.display = 'block';
+            document.getElementById('app-screen').style.display = 'none';
 
             // State loading is asynchronous because progress photos live in IndexedDB.
             // Waiting here prevents the metrics screens from rendering before their
             // photo references and any legacy-photo migration are ready.
             await loadState();
+            if (auth.currentUser?.uid !== user.uid || currentUser?.uid !== user.uid) return;
             await loadFirebaseUserData();
             if (currentUser?.uid !== user.uid) return;
+            document.getElementById('app-screen').style.display = 'block';
             restoreActiveWorkout();
 
             setupMidnightCheck();
@@ -3311,6 +3320,21 @@
         } else {
             teardownDailyReadinessPrompt();
             currentUser = null;
+            clearInterval(workoutTimer);
+            clearInterval(midnightCheckInterval);
+            clearInterval(window._notifPoll);
+            clearTimeout(exercisePrefsSyncTimer);
+            pendingWorkout = null;
+            currentWorkoutContext = null;
+            window._activeAssignedWorkout = null;
+            window._cachedNotifs = [];
+            state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+            firebaseUserData = {};
+            currentUserRole = 'member';
+            document.getElementById('workout-active')?.classList.add('hidden');
+            document.getElementById('workout-setup')?.classList.remove('hidden');
+            document.getElementById('exercise-list')?.replaceChildren();
+            exitWizardMode();
             document.getElementById('auth-screen').style.display = 'flex';
             document.getElementById('app-screen').style.display = 'none';
             lucide.createIcons();
@@ -3756,7 +3780,8 @@
 
     function saveState() {
         try {
-            localStorage.setItem('fittrack_state', JSON.stringify(buildLocalStateSnapshot()));
+            if (!currentUser || auth.currentUser?.uid !== currentUser.uid) return false;
+            window.VFitAccountStorage.write(localStorage,currentUser.uid,buildLocalStateSnapshot());
             return true;
         } catch (e) {
             console.error('Save error:', e);
@@ -3779,10 +3804,10 @@
 
     async function loadState() {
         try {
-            const saved = localStorage.getItem('fittrack_state');
-            if (saved) {
-                const parsed = JSON.parse(saved);
-                state = Object.assign({}, DEFAULT_STATE, parsed);
+            if (!currentUser) return;
+            const parsed = window.VFitAccountStorage.read(localStorage,currentUser.uid);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                state = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
                 state.goals = Object.assign({}, DEFAULT_STATE.goals, (parsed.goals || {}));
                 state.dietGoal = Object.assign({}, DEFAULT_STATE.dietGoal, (parsed.dietGoal || {}));
                 state.equipment = {
@@ -11333,7 +11358,7 @@
         lines.push('');
         lines.push('=== LOCAL STORAGE ===');
         try {
-            const raw = localStorage.getItem('fittrack_state');
+            const raw = currentUser ? localStorage.getItem(window.VFitAccountStorage.key(currentUser.uid)) : null;
             if (raw) {
                 lines.push('Total size: ' + (raw.length / 1024).toFixed(1) + ' KB');
                 const parsed = JSON.parse(raw);
