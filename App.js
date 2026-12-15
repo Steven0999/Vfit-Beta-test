@@ -5842,7 +5842,9 @@
         window._activeAssignedWorkout = null;
         currentWorkoutContext = {env:'gym', focus:'Full Body', muscles:null, programme:{
             programmeId:e.programmeId, variantId:e.variantId, version:e.version,
-            sessionId:plan.sessionId, cursor:plan.cursor, reduced:plan.reduced, ownerUid:currentUser.uid
+            sessionId:plan.sessionId, cursor:plan.cursor, reduced:plan.reduced, ownerUid:currentUser.uid,
+            recovery:!!getRecoveryPlanForDate(selectedWorkoutDateKey()),
+            targets:plan.exercises.map(ex => ({name:ex.name, exerciseId:ex.selectedExerciseId, sets:ex.sets, repMax:ex.repMax, targetRIR:ex.targetRIR}))
         }};
         document.getElementById('workout-setup').classList.add('hidden');
         document.getElementById('coach-plan-card')?.classList.add('hidden');
@@ -6870,7 +6872,7 @@
         for (const w of history) {
             const match = (w.exercises || []).find(ex => ex.name === exerciseName);
             if (match && match.sets && match.sets.length > 0) {
-                return { date: w.date, sets: match.sets };
+                return { date: w.date, sets: match.sets, programme: w.programme || null };
             }
         }
         return null;
@@ -6886,6 +6888,26 @@
     function getSuggestedWeight(exerciseName) {
         const last = getLastPerformance(exerciseName);
         if (!last) return null;
+
+        const programme = currentWorkoutContext?.programme;
+        if (programme && window.VFitProgramme) {
+            const target = (programme.targets || []).find(t => t.name === exerciseName);
+            const recoveryPlan = getRecoveryPlanForDate(selectedWorkoutDateKey());
+            const previous = last.programme;
+            const comparable = !!previous && previous.programmeId === programme.programmeId &&
+                previous.version === programme.version && previous.variantId === programme.variantId &&
+                previous.sessionId === programme.sessionId && !previous.reduced && !previous.recovery &&
+                (previous.targets || []).some(t => t.name === exerciseName && t.exerciseId === target?.exerciseId &&
+                    t.sets === target?.sets && t.repMax === target?.repMax && t.targetRIR === target?.targetRIR);
+            const lastWeight = Number(last.sets[last.sets.length - 1].weight);
+            if (!Number.isFinite(lastWeight) || lastWeight < 0) return null;
+            const result = target && window.VFitProgramme.suggestLoad(last.sets,target,{
+                assisted:isAssistanceExercise(exerciseName), increment:0.5,
+                reduced:programme.reduced || !comparable, recovery:!!recoveryPlan
+            });
+            if (recoveryPlan) return {last:lastWeight,suggested:recoveryAdjustedWeight(lastWeight,exerciseName,recoveryPlan),bumped:false,recovery:true};
+            return {...(result || {last:lastWeight,suggested:lastWeight,bumped:false}),recovery:false};
+        }
 
         // Use the 3rd set if it exists, else the last set
         const refSet = last.sets[2] || last.sets[last.sets.length - 1];
