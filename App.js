@@ -6801,10 +6801,12 @@
                 const rirEl = row.querySelector('.set-rir');
                 const reps = repsEl ? repsEl.value : '';
                 const weight = weightEl ? weightEl.value : '';
-                if (reps && weight) {
+                if (reps !== '' && weight !== '' &&
+                    Number.isInteger(Number(reps)) && Number(reps) > 0 &&
+                    Number.isFinite(Number(weight)) && Number(weight) >= 0) {
                     const setObj = { reps: reps, weight: weight };
                     // RIR is optional — only store it if entered
-                    if (rirEl && rirEl.value !== '') setObj.rir = rirEl.value;
+                    if (rirEl && rirEl.value !== '' && Number.isFinite(Number(rirEl.value)) && Number(rirEl.value) >= 0 && Number(rirEl.value) <= 10) setObj.rir = rirEl.value;
                     sets.push(setObj);
                 }
             });
@@ -6925,6 +6927,19 @@
             if (name && val) comments[name] = val;
         });
 
+        // Commit history and remove the recovery snapshot in one local write.
+        // On failure, retain the pending workout and allow a retry.
+        const previousHistory = state.workoutHistory;
+        const previousActive = state.activeWorkout;
+        state.workoutHistory = [pendingWorkout, ...(previousHistory || [])];
+        delete state.activeWorkout;
+        if (!saveState()) {
+            state.workoutHistory = previousHistory;
+            if (previousActive !== undefined) state.activeWorkout = previousActive;
+            showToast('Workout not saved. Free up storage and try again. Keep this screen open.', 6000);
+            return;
+        }
+
         if (!skipAll && window._pendingRatings) {
             Object.entries(window._pendingRatings).forEach(([name, stars]) => {
                 recordExerciseRating(name, stars);
@@ -6943,13 +6958,11 @@
         }
         window._activeAssignedWorkout = null;
 
-        state.workoutHistory.unshift(pendingWorkout);
         const exCount = pendingWorkout.exercises.length;
         pendingWorkout = null;
         window._pendingRatings = null;
 
         saveState();
-        clearActiveWorkout(); // workout is done — remove the in-progress save
         exitWizardMode();
         workoutAccumulatedSeconds = 0;
         workoutStartTime = null;
