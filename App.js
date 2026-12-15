@@ -3128,7 +3128,7 @@
         });
 
         (w.exercises || []).forEach(ex => {
-            addExercise(ex.name || '');
+            addExercise(ex.name || '', { initialSet: false });
             const cards = document.querySelectorAll('#exercise-list > div');
             const card = cards[cards.length - 1];
             if (!card) return;
@@ -6196,7 +6196,7 @@
         const list = document.getElementById('exercise-list');
         if (list) list.innerHTML = '';
         saved.exercises.forEach(ex => {
-            addExercise(ex.name || '');
+            addExercise(ex.name || '', { initialSet: false });
             // The card just added is the last one; find its id from the sets container
             const cards = document.querySelectorAll('#exercise-list > div');
             const card = cards[cards.length - 1];
@@ -6250,7 +6250,7 @@
         if (timerEl) timerEl.innerText = `${h}:${m}:${s}`;
     }
 
-    function addExercise(name) {
+    function addExercise(name, options = {}) {
         if (name === undefined) name = '';
         const id = 'ex-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
         const pr = name ? getPersonalRecord(name) : null;
@@ -6396,7 +6396,7 @@
         const exerciseList = document.getElementById('exercise-list');
         if (exerciseList) exerciseList.appendChild(card);
 
-        setTimeout(() => addSetToExercise(id, pr, name), 60);
+        if (options.initialSet !== false) addSetToExercise(id, pr, name);
         if (name) refreshExercisePB(id); // show PB for a card that starts with a name
         // If we're in wizard mode and the user manually added an exercise, jump to it.
         if (wizardActive && !name) {
