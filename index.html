@@ -410,6 +410,7 @@
 
                 <!-- Workout Setup -->
                 <div id="workout-setup" class="glass-card p-6 rounded-[2.5rem] space-y-4">
+                    <section id="vfit-programme-panel" class="border border-indigo-100 rounded-2xl p-4" hidden aria-label="Training programme"></section>
                     <div class="flex bg-slate-100 p-1 rounded-2xl mb-4">
                         <button onclick="setWorkoutEnv('gym')" id="env-tab-gym" class="flex-1 py-2 text-[10px] font-black uppercase rounded-xl bg-white text-indigo-600 shadow-sm">Gym</button>
                         <button onclick="setWorkoutEnv('home')" id="env-tab-home" class="flex-1 py-2 text-[10px] font-black uppercase rounded-xl text-slate-400">Home</button>
@@ -2935,6 +2936,9 @@
             </div>
         </div>
     </div>
+    <script src="programme-engine.js"></script>
+    <script src="programme-adapter.js"></script>
+    <script src="programme-catalogue.js"></script>
     <script src="App.js"></script>
 </body>
 </html>
