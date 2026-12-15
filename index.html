@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="VFIT - Complete fitness tracking app with cloud sync">
     <meta name="theme-color" content="#1f2937">
+    <link rel="manifest" href="manifest.webmanifest">
     <title>VFIT</title>
 
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💪</text></svg>">
@@ -2941,5 +2942,12 @@
     <script src="programme-catalogue.js"></script>
     <script src="account-storage.js"></script>
     <script src="App.js"></script>
+    <script>
+        if (window.isSecureContext && "serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./service-worker.js").catch(error => console.warn("VFit offline fallback unavailable", error));
+            });
+        }
+    </script>
 </body>
 </html>
