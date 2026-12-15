@@ -68,5 +68,25 @@
     function prescription(session, reduced = false) {
         return session.exercises.map(ex => ({ ...ex, alternatives: [...ex.alternatives], sets: reduced ? ex.reducedSets : ex.sets }));
     }
-    return Object.freeze({ validateProgramme, createEnrollment, nextSession, reschedule, completeSession, prescription });
+    // Conservative double progression: all prescribed working sets must reach
+    // the upper rep target with the specified reserve before suggesting a change.
+    function suggestLoad(sets, target, options = {}) {
+        const number = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN;
+        if (!Array.isArray(sets) || !sets.length || !target || !Number.isInteger(target.sets) || target.sets < 1 ||
+            !Number.isInteger(target.repMax) || target.repMax < 1 || !Number.isInteger(target.targetRIR) ||
+            target.targetRIR < 0 || target.targetRIR > 10) return null;
+        const last = number(sets[sets.length - 1].weight);
+        if (!Number.isFinite(last) || last < 0) return null;
+        const increment = options.increment === undefined ? 0.5 : options.increment;
+        const eligible = !options.reduced && !options.recovery && last > 0 &&
+            Number.isFinite(increment) && increment > 0 &&
+            sets.length >= target.sets && sets.every(s => {
+                const reps = number(s.reps), rir = number(s.rir), weight = number(s.weight);
+                return weight === last && Number.isInteger(reps) && reps >= target.repMax &&
+                    Number.isInteger(rir) && rir >= target.targetRIR && rir <= 10;
+            });
+        const suggested = eligible ? Math.max(0, last + (options.assisted ? -increment : increment)) : last;
+        return { last, suggested, bumped: suggested !== last };
+    }
+    return Object.freeze({ validateProgramme, createEnrollment, nextSession, reschedule, completeSession, prescription, suggestLoad });
 });
