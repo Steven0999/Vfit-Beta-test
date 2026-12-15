@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="VFIT - Complete fitness tracking app with cloud sync">
     <meta name="theme-color" content="#1f2937">
     <title>VFIT</title>
@@ -45,11 +45,11 @@
                     <div class="space-y-4">
                         <div class="input-group">
                             <i data-lucide="mail" class="w-5 h-5"></i>
-                            <input type="email" id="login-email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="email" id="login-email" aria-label="Email address" autocomplete="email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <div class="input-group">
                             <i data-lucide="lock" class="w-5 h-5"></i>
-                            <input type="password" id="login-password" placeholder="Password" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="password" id="login-password" aria-label="Password" autocomplete="current-password" placeholder="Password" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <button onclick="loginUser()" class="w-full bg-indigo-600 text-white p-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all">
                             Sign In
@@ -70,19 +70,19 @@
                     <div class="space-y-4">
                         <div class="input-group">
                             <i data-lucide="user" class="w-5 h-5"></i>
-                            <input type="text" id="register-name" placeholder="Full Name" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="text" id="register-name" aria-label="Full name" autocomplete="name" placeholder="Full Name" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <div class="input-group">
                             <i data-lucide="mail" class="w-5 h-5"></i>
-                            <input type="email" id="register-email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="email" id="register-email" aria-label="Email address" autocomplete="email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <div class="input-group">
                             <i data-lucide="lock" class="w-5 h-5"></i>
-                            <input type="password" id="register-password" placeholder="Password (min 6 characters)" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="password" id="register-password" aria-label="Password" autocomplete="new-password" placeholder="Password (min 6 characters)" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <div class="input-group">
                             <i data-lucide="lock" class="w-5 h-5"></i>
-                            <input type="password" id="register-confirm" placeholder="Confirm Password" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="password" id="register-confirm" aria-label="Confirm password" autocomplete="new-password" placeholder="Confirm Password" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <button onclick="registerUser()" class="w-full bg-indigo-600 text-white p-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all">
                             Create Account
@@ -101,7 +101,7 @@
                         <p class="text-sm text-slate-600 text-center mb-4">Enter your email and we'll send you a reset link</p>
                         <div class="input-group">
                             <i data-lucide="mail" class="w-5 h-5"></i>
-                            <input type="email" id="forgot-email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
+                            <input type="email" id="forgot-email" aria-label="Email address" autocomplete="email" placeholder="Email" class="w-full p-4 bg-slate-50 rounded-2xl outline-none border-2 border-transparent focus:border-indigo-500 font-medium">
                         </div>
                         <button onclick="resetPassword()" class="w-full bg-indigo-600 text-white p-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all">
                             Send Reset Link
