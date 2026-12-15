@@ -55,3 +55,26 @@ test('invalid prescriptions and version mismatches are rejected', () => {
     p.sessions[0].exercises[0].reducedSets=4;
     assert.throws(()=>engine.validateProgramme(p));
 });
+
+test('progression requires all prescribed sets and adequate reserve', () => {
+    const t={sets:2,repMax:10,targetRIR:2};
+    const sets=[{weight:'50',reps:'10',rir:'2'},{weight:'50',reps:'10',rir:'3'}];
+    assert.equal(engine.suggestLoad(sets,t,{increment:2.5}).suggested,52.5);
+    assert.equal(engine.suggestLoad(sets,t,{assisted:true,increment:2.5}).suggested,47.5);
+    assert.equal(engine.suggestLoad(sets,t,{recovery:true}).suggested,50);
+    assert.equal(engine.suggestLoad(sets,t,{reduced:true}).suggested,50);
+    assert.equal(engine.suggestLoad(sets.slice(0,1),t).suggested,50);
+    assert.equal(engine.suggestLoad([{...sets[0],rir:''},sets[1]],t).suggested,50);
+    assert.equal(engine.suggestLoad([{...sets[0],reps:9},sets[1]],t).suggested,50);
+});
+test('serialised enrollment retains owner, schedule and cursor', () => {
+    const p=fixture();
+    let e={...engine.createEnrollment(p),ownerUid:'synthetic-user'};
+    e=engine.completeSession(p,e,{id:'one',sessionId:'session-0',cursor:0});
+    e=engine.reschedule(p,e,'2027-01-01');
+    const restored=JSON.parse(JSON.stringify(e));
+    assert.equal(restored.ownerUid,'synthetic-user');
+    assert.equal(restored.scheduledDate,'2027-01-01');
+    assert.equal(engine.nextSession(p,restored).session.sessionId,'session-1');
+    assert.equal(engine.completeSession(p,restored,{id:'one',sessionId:'session-0',cursor:0}),restored);
+});
