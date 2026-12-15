@@ -4724,10 +4724,12 @@
      */
     function recordExerciseRating(exerciseName, rating) {
         if (!state.exerciseRatings) state.exerciseRatings = {};
-        const existing = state.exerciseRatings[exerciseName] || { total: 0, count: 0 };
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
+        const prior = Object.prototype.hasOwnProperty.call(state.exerciseRatings, exerciseName) ? state.exerciseRatings[exerciseName] : null;
+        const existing = prior && Number.isFinite(prior.total) && Number.isFinite(prior.count) ? prior : { total: 0, count: 0 };
         existing.total += rating;
         existing.count += 1;
-        state.exerciseRatings[exerciseName] = existing;
+        Object.defineProperty(state.exerciseRatings, exerciseName, {value: existing, enumerable: true, writable: true, configurable: true});
         saveState();
     }
 
@@ -5860,6 +5862,7 @@
             note.className = 'text-sm font-bold text-indigo-700 mb-2';
             note.textContent = ex.sets + ' sets · ' + ex.repMin + '–' + ex.repMax + ' reps · RIR ' + ex.targetRIR + ' · Rest ' + ex.restSeconds + 's';
             card.prepend(note);
+            note.dataset.programmePrescription = 'true';
             for(let i=0;i<ex.sets;i++) {
                 addSetToExercise(id,getPersonalRecord(ex.name),ex.name);
                 const row = container.querySelector('.set-row:last-child');
@@ -6256,7 +6259,8 @@
                 });
             });
             // Keep the exercise even if empty, so the card structure is preserved
-            exercises.push({ name: name, sets: sets });
+            const prescription = card.querySelector('[data-programme-prescription]');
+            exercises.push({ name: name, sets: sets, ...(prescription ? { prescription: prescription.textContent } : {}) });
         });
 
         const titleEl = document.getElementById('active-workout-title');
@@ -6302,6 +6306,7 @@
     function restoreActiveWorkout() {
         const saved = state.activeWorkout;
         if (!saved || !Array.isArray(saved.exercises)) return false;
+        if (saved.context?.programme && saved.context.programme.ownerUid !== currentUser?.uid) return false;
 
         // Restore context + timer state. Option 2: banked elapsed is frozen; the
         // clock resumes counting forward from here.
@@ -6333,6 +6338,13 @@
             const cards = document.querySelectorAll('#exercise-list > div');
             const card = cards[cards.length - 1];
             if (!card) return;
+            if (saved.context?.programme && typeof ex.prescription === 'string') {
+                const note = document.createElement('p');
+                note.className = 'text-sm font-bold text-indigo-700 mb-2';
+                note.dataset.programmePrescription = 'true';
+                note.textContent = ex.prescription;
+                card.prepend(note);
+            }
             const setsContainer = card.querySelector('[id^="sets-"]');
             const exId = setsContainer ? setsContainer.id.replace('sets-', '') : null;
             (ex.sets || []).forEach(s => {
@@ -7081,7 +7093,7 @@
                 return;
             }
         }
-        state.workoutHistory = [pendingWorkout, ...(previousHistory || [])];
+        state.workoutHistory = [pendingWorkout, ...(previousHistory || []).filter(w => String(w.id) !== String(pendingWorkout.id))];
         delete state.activeWorkout;
         if (!saveState()) {
             state.workoutHistory = previousHistory;
