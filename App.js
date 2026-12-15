@@ -3159,7 +3159,7 @@
                     const r2 = row.querySelector('.set-reps');
                     const adjustedWeight = recoveryPlan ? recoveryAdjustedWeight(s.weight, ex.name || '', recoveryPlan) : s.weight;
                     if (w2) w2.value = adjustedWeight === null || adjustedWeight === undefined ? '' : adjustedWeight;
-                    if (r2) r2.value = s.reps || '';
+                    if (r2) r2.value = s.reps ?? '';
                 }
             });
         });
@@ -6212,9 +6212,9 @@
                     const r = row.querySelector('.set-reps');
                     const w = row.querySelector('.set-weight');
                     const rir = row.querySelector('.set-rir');
-                    if (r) r.value = s.reps || '';
-                    if (w) w.value = s.weight || '';
-                    if (rir) rir.value = s.rir || '';
+                    if (r) r.value = s.reps ?? '';
+                    if (w) w.value = s.weight ?? '';
+                    if (rir) rir.value = s.rir ?? '';
                 }
             });
         });
@@ -6849,30 +6849,39 @@
     function openRatingModal(exercises) {
         const listEl = document.getElementById('rate-exercises-list');
         if (!listEl) return;
-
-        // Reset transient rating state
-        window._pendingRatings = {};
-
-        listEl.innerHTML = exercises.map((ex, idx) => {
-            const safeName = ex.name.replace(/"/g, '&quot;');
-            return `
-                <div class="bg-slate-50 p-3 rounded-2xl">
-                    <p class="font-bold text-sm mb-2">${safeName}</p>
-                    <div class="flex justify-between gap-1 mb-2" id="rating-row-${idx}">
-                        ${[1, 2, 3, 4, 5].map(n => `
-                            <button type="button"
-                                onclick="setPendingRating('${safeName}', ${n}, ${idx})"
-                                data-stars="${n}"
-                                class="flex-1 py-3 rounded-xl border-2 border-slate-200 bg-white text-lg hover:border-amber-400 hover:bg-amber-50">
-                                ☆
-                            </button>
-                        `).join('')}
-                    </div>
-                    <input type="text" id="rating-comment-${idx}" data-exname="${safeName}" placeholder="Add a comment (optional)"
-                        class="w-full p-2.5 bg-white rounded-xl border-2 border-slate-200 focus:border-indigo-500 outline-none text-sm">
-                </div>`;
-        }).join('');
-
+        window._pendingRatings = Object.create(null);
+        listEl.replaceChildren();
+        exercises.forEach((ex, idx) => {
+            const name = String(ex.name || '');
+            const card = document.createElement('div');
+            card.className = 'bg-slate-50 p-3 rounded-2xl';
+            const heading = document.createElement('p');
+            heading.className = 'font-bold text-sm mb-2';
+            heading.textContent = name;
+            const row = document.createElement('div');
+            row.className = 'flex justify-between gap-1 mb-2';
+            row.id = 'rating-row-' + idx;
+            for (let n = 1; n <= 5; n++) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.dataset.stars = String(n);
+                button.className = 'flex-1 py-3 rounded-xl border-2 border-slate-200 bg-white text-lg hover:border-amber-400 hover:bg-amber-50';
+                button.textContent = '☆';
+                button.setAttribute('aria-label', name + ': rate ' + n + ' out of 5');
+                button.setAttribute('aria-pressed', 'false');
+                button.addEventListener('click', () => setPendingRating(name, n, idx));
+                row.appendChild(button);
+            }
+            const comment = document.createElement('input');
+            comment.type = 'text';
+            comment.id = 'rating-comment-' + idx;
+            comment.dataset.exname = name;
+            comment.placeholder = 'Add a comment (optional)';
+            comment.setAttribute('aria-label', 'Optional comment for ' + name);
+            comment.className = 'w-full p-2.5 bg-white rounded-xl border-2 border-slate-200 focus:border-indigo-500 outline-none text-sm';
+            card.append(heading, row, comment);
+            listEl.appendChild(card);
+        });
         document.getElementById('rate-exercises-modal').style.display = 'flex';
     }
 
@@ -6880,7 +6889,7 @@
      * Capture a star rating for a specific exercise (held in memory until Save).
      */
     function setPendingRating(exerciseName, stars, idx) {
-        if (!window._pendingRatings) window._pendingRatings = {};
+        if (!window._pendingRatings) window._pendingRatings = Object.create(null);
         window._pendingRatings[exerciseName] = stars;
 
         // Update visuals — fill in stars up to the chosen value
@@ -6888,6 +6897,7 @@
         if (!row) return;
         row.querySelectorAll('button').forEach(btn => {
             const n = parseInt(btn.getAttribute('data-stars'));
+            btn.setAttribute('aria-pressed', String(n === stars));
             if (n <= stars) {
                 btn.className = 'flex-1 py-3 rounded-xl border-2 border-amber-400 bg-amber-100 text-lg';
                 btn.textContent = '★';
@@ -6908,7 +6918,7 @@
         if (!pendingWorkout) return;
 
         // Gather any comments the user typed against each exercise
-        const comments = {};
+        const comments = Object.create(null);
         document.querySelectorAll('[id^="rating-comment-"]').forEach(inp => {
             const name = inp.getAttribute('data-exname');
             const val = (inp.value || '').trim();
