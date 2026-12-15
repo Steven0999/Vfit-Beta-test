@@ -3253,6 +3253,8 @@
             // photo references and any legacy-photo migration are ready.
             await loadState();
             await loadFirebaseUserData();
+            if (currentUser?.uid !== user.uid) return;
+            restoreActiveWorkout();
 
             setupMidnightCheck();
             renderNutritionHistory();
@@ -6266,6 +6268,7 @@
         const titleEl = document.getElementById('active-workout-title');
         return {
             title: titleEl ? titleEl.innerText : 'Workout',
+            ownerUid: currentUser?.uid || null,
             context: currentWorkoutContext,
             elapsedSeconds: currentWorkoutElapsed(),
             workoutDate: window.selectedWorkoutDate || (document.getElementById('workout-date-picker') || {}).value || localDateKey(),
@@ -6282,6 +6285,7 @@
      * added/removed/renamed) and when the user leaves the page.
      */
     function persistActiveWorkout() {
+        if (!currentUser) return;
         const snap = snapshotActiveWorkout();
         if (snap) {
             state.activeWorkout = snap;
@@ -6307,6 +6311,7 @@
         const saved = state.activeWorkout;
         if (!saved || !Array.isArray(saved.exercises)) return false;
         if (saved.context?.programme && saved.context.programme.ownerUid !== currentUser?.uid) return false;
+        if (saved.ownerUid && saved.ownerUid !== currentUser?.uid) return false;
 
         // Restore context + timer state. Option 2: banked elapsed is frozen; the
         // clock resumes counting forward from here.
@@ -14640,8 +14645,7 @@
             }
         });
 
-        // If a workout was in progress last time, drop straight back into it.
-        restoreActiveWorkout();
+        // Workout restoration occurs after authenticated state loading.
 
         lucide.createIcons();
     });
