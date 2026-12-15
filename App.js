@@ -890,7 +890,10 @@
     }
 
     async function refreshNotifBadge() {
+        const uid = currentUser?.uid;
+        if (!uid) return;
         const notifs = await loadMyNotifications();
+        if (currentUser?.uid !== uid || auth.currentUser?.uid !== uid) return;
         const seen = new Set(seenNotifIds());
         const dismissed = new Set(dismissedNotifIds());
         // Unread = not seen and not dismissed
@@ -3322,6 +3325,8 @@
             currentUser = null;
             clearInterval(workoutTimer);
             clearInterval(midnightCheckInterval);
+            clearTimeout(midnightSaveTimer);
+            for (const key of progressPhotoUrlCache.keys()) removeCachedProgressPhoto(key);
             clearInterval(window._notifPoll);
             clearTimeout(exercisePrefsSyncTimer);
             pendingWorkout = null;
@@ -3599,10 +3604,10 @@
         await completion;
     }
 
-    async function storeLegacyProgressPhotos(records) {
+    async function storeLegacyProgressPhotos(records, ownerId = progressPhotoOwnerId()) {
         if (!records.length) return;
         const dbInstance = await openPhotoDatabase();
-        const ownerId = progressPhotoOwnerId();
+        if (currentUser?.uid !== ownerId || auth.currentUser?.uid !== ownerId) return;
         const prepared = records.map(record => ({ ...record, blob: dataUrlToBlob(record.dataUrl) }));
         const transaction = dbInstance.transaction(PHOTO_STORE_NAME, 'readwrite');
         const store = transaction.objectStore(PHOTO_STORE_NAME);
@@ -3621,7 +3626,7 @@
         await completion;
     }
 
-    async function getProgressPhotoRecordKeys() {
+    async function getProgressPhotoRecordKeys(ownerId = progressPhotoOwnerId()) {
         const dbInstance = await openPhotoDatabase();
         const transaction = dbInstance.transaction(PHOTO_STORE_NAME, 'readonly');
         const request = transaction.objectStore(PHOTO_STORE_NAME).getAllKeys();
@@ -3629,7 +3634,7 @@
             request.onsuccess = () => resolve(request.result || []);
             request.onerror = () => reject(request.error || new Error('Could not read photo index'));
         });
-        const prefix = progressPhotoOwnerId() + '::';
+        const prefix = ownerId + '::';
         return keys.filter(key => typeof key === 'string' && key.indexOf(prefix) === 0);
     }
 
@@ -3696,9 +3701,12 @@
      * Image blobs are loaded only when viewed, keeping startup memory low.
      */
     async function initialiseProgressPhotoStorage() {
-        if (photoStorageMode !== 'indexeddb') return;
+        if (photoStorageMode !== 'indexeddb' || !currentUser) return;
+        const uid = currentUser.uid;
+        const stillOwner = () => currentUser?.uid === uid && auth.currentUser?.uid === uid;
         try {
             await openPhotoDatabase();
+            if (!stillOwner()) return;
             requestPersistentPhotoStorage();
 
             const legacyRecords = [];
@@ -3710,10 +3718,12 @@
                     }
                 });
             });
-            await storeLegacyProgressPhotos(legacyRecords);
+            await storeLegacyProgressPhotos(legacyRecords, uid);
+            if (!stillOwner()) return;
 
-            const keys = await getProgressPhotoRecordKeys();
-            const ownerPrefix = progressPhotoOwnerId() + '::';
+            const keys = await getProgressPhotoRecordKeys(uid);
+            if (!stillOwner()) return;
+            const ownerPrefix = uid + '::';
             const recordsByDate = new Map();
             keys.forEach(id => {
                 const remainder = id.slice(ownerPrefix.length);
@@ -3749,6 +3759,7 @@
             state.metricsHistory.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
             saveState();
         } catch (error) {
+            if (!stillOwner()) return;
             console.error('IndexedDB photo storage could not start:', error);
             photoStorageMode = 'localstorage';
             // Preserve legacy data URLs as a fallback. Never erase references if a
@@ -3853,14 +3864,19 @@
         await initialiseProgressPhotoStorage();
     }
 
+    let midnightSaveTimer = null;
     function setupMidnightSave() {
+        clearTimeout(midnightSaveTimer);
+        if (!currentUser) return;
+        const uid = currentUser.uid;
         const now = new Date();
         const tomorrow = new Date(now);
         tomorrow.setDate(tomorrow.getDate() + 1);
         tomorrow.setHours(0, 0, 0, 0);
         const msUntilMidnight = tomorrow - now;
 
-        setTimeout(() => {
+        midnightSaveTimer = setTimeout(() => {
+            if (currentUser?.uid !== uid || auth.currentUser?.uid !== uid) return;
             saveDailyNutrition();
             setupMidnightSave();
         }, msUntilMidnight);
