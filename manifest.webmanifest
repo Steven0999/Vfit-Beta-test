@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "VFit",
+  "short_name": "VFit",
+  "description": "Fitness and shift-aware training",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#1f2937",
+  "icons": [
+    {
+      "src": "vfit-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
