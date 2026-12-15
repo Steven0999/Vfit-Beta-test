@@ -3261,8 +3261,13 @@
             // State loading is asynchronous because progress photos live in IndexedDB.
             // Waiting here prevents the metrics screens from rendering before their
             // photo references and any legacy-photo migration are ready.
-            await loadState();
+            const loaded = await loadState();
             if (auth.currentUser?.uid !== user.uid || currentUser?.uid !== user.uid) return;
+            if (!loaded) {
+                showToast('Saved account data could not be read. It has not been replaced. Sign-in stopped to protect your records.', 8000);
+                await auth.signOut();
+                return;
+            }
             await loadFirebaseUserData();
             if (currentUser?.uid !== user.uid) return;
             document.getElementById('app-screen').style.display = 'block';
@@ -3815,9 +3820,10 @@
 
     async function loadState() {
         try {
-            if (!currentUser) return;
+            if (!currentUser) return false;
             const parsed = window.VFitAccountStorage.read(localStorage,currentUser.uid);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (parsed !== null && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) throw new Error('Invalid saved account state');
+            if (parsed !== null) {
                 state = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
                 state.goals = Object.assign({}, DEFAULT_STATE.goals, (parsed.goals || {}));
                 state.dietGoal = Object.assign({}, DEFAULT_STATE.dietGoal, (parsed.dietGoal || {}));
@@ -3859,9 +3865,11 @@
             }
         } catch (e) {
             console.error('Load error:', e);
+            return false;
         }
         if (!Array.isArray(state.metricsHistory)) state.metricsHistory = [];
         await initialiseProgressPhotoStorage();
+        return true;
     }
 
     let midnightSaveTimer = null;
